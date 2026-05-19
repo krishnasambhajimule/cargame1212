@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcade Highway Racer - Physics Edition</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #1a1a2e;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px #00f2fe;
+        }
+
+        #gameContainer {
+            position: relative;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+            border-radius: 10px;
+            overflow: hidden;
+            border: 4px solid #4e54c8;
+        }
+
+        canvas {
+            display: block;
+            background: #111;
+        }
+
+        .instructions {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #8a8aae;
+            text-align: center;
+            background: rgba(255,255,255,0.05);
+            padding: 10px 20px;
+            border-radius: 20px;
+            max-width: 460px;
+            line-height: 1.5;
+        }
+        span {
+            color: #00f2fe;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Retro Highway</h1>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="500" height="600"></canvas>
+    </div>
+    <div class="instructions">
+        Menus: <span>SPACE</span> to Start | <span>R</span> to Restart Game Over<br>
+        Driving: <span>L</span> Left | <span>R</span> Right | <span>SPACE</span> Accelerate | <span>B</span> Brake
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Game States: 'START', 'PLAYING', 'GAMEOVER'
+    let gameState = 'START';
+    let score = 0;
+
+    // Road Layout Setup
+    const roadWidth = 260;
+    const roadX = (canvas.width - roadWidth) / 2;
+    let lineOffset = 0;
+
+    // Vehicle Dynamic Engine (Speeds in pixels per frame)
+    const car = {
+        x: canvas.width / 2 - 20,
+        y: canvas.height - 120,
+        width: 40,
+        height: 70,
+        currentSpeed: 0,       // Tracks live speed
+        maxSpeed: 15,          // Speed cap
+        acceleration: 0.15,    // Speed gained per frame holding Space
+        braking: 0.35,         // Speed lost per frame holding B
+        friction: 0.04,        // Natural wind resistance slowdown
+        handling: 5.5          // Left/Right steering sensitivity
+    };
+
+    // Track active key states
+    const keys = { l: false, r: false, space: false, b: false };
+
+    // Unified Input Controller
+    window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        
+        // Handle Menu Screens First
+        if (gameState === 'START' && e.code === 'Space') {
+            resetGame();
+            gameState = 'PLAYING';
+            return; // Prevent immediate acceleration kick on frame 1
+        }
+        
+        if (gameState === 'GAMEOVER' && key === 'r') {
+            resetGame();
+            gameState = 'PLAYING';
+        }
+
+        // Capture driving keys during gameplay
+        if (gameState === 'PLAYING') {
+            if (key === 'l') keys.l = true;
+            if (key === 'r') keys.r = true;
+            if (e.code === 'Space') keys.space = true;
+            if (key === 'b') keys.b = true;
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        const key = e.key.toLowerCase();
+        if (key === 'l') keys.l = false;
+        if (key === 'r') keys.r = false;
+        if (e.code === 'Space') keys.space = false;
+        if (key === 'b') keys.b = false;
+    });
+
+    function resetGame() {
+        car.x = canvas.width / 2 - car.width / 2;
+        car.currentSpeed = 0;
+        score = 0;
+        keys.l = false;
+        keys.r = false;
+        keys.space = false;
+        keys.b = false;
+    }
+
+    // Logic and Physics Loop
+    function update() {
+        if (gameState === 'PLAYING') {
+            
+            // 1. Process Longitudinal Physics (Thrust vs. Drag)
+            if (keys.space) {
+                car.currentSpeed += car.acceleration;
+            } else if (keys.b) {
+                car.currentSpeed -= car.braking;
+            } else {
+                // Apply subtle wind resistance/friction if coasting
+                if (car.currentSpeed > 0) car.currentSpeed -= car.friction;
+            }
+
+            // Keep vehicle speed clamped within minimum (stopped) and absolute maximum limits
+            if (car.currentSpeed > car.maxSpeed) car.currentSpeed = car.maxSpeed;
+            if (car.currentSpeed < 0) car.currentSpeed = 0;
+
+            // 2. Process Lateral Physics (Steering)
+            if (keys.l) car.x -= car.handling;
+            if (keys.r) car.x += car.handling;
+
+            // 3. Drive Environment Animation
+            // The road lanes scroll down at a rate proportional to your vehicle's live velocity
+            lineOffset += car.currentSpeed;
+            if (lineOffset >= 40) lineOffset = 0;
+
+            // Score increases relative to how fast you are risking driving
+            score += Math.floor(car.currentSpeed / 2);
+
+            // 4. Structural Boundary Enforcement
+            const carLeftEdge = car.x;
+            const carRightEdge = car.x + car.width;
+            
+            if (carLeftEdge < roadX || carRightEdge > (roadX + roadWidth)) {
+                gameState = 'GAMEOVER';
+            }
+        }
+
+        render();
+        requestAnimationFrame(update);
+    }
+
+    // Rendering Graphics Engine
+    function render() {
+        // Render Off-road landscape
+        ctx.fillStyle = '#2c3e50'; 
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Render Asphalt Highway Surface
+        ctx.fillStyle = '#34495e';
+        ctx.fillRect(roadX, 0, roadWidth, canvas.height);
+
+        // Render Warning Limit lines
+        ctx.fillStyle = '#efea71'; // Solid yellow borders
+        ctx.fillRect(roadX - 5, 0, 5, canvas.height);
+        ctx.fillRect(roadX + roadWidth, 0, 5, canvas.height);
+
+        // Render Moving Dashed Center Separation Lines
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 6;
+        ctx.setLineDash([20, 20]);
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 2, -40 + lineOffset);
+        ctx.lineTo(canvas.width / 2, canvas.height + 40);
+        ctx.stroke();
+        ctx.setLineDash([]); // Clear standard drawing buffer limits
+
+        // Render Player Car Details
+        ctx.fillStyle = '#ff2a5f'; // Chassis Red
+        ctx.fillRect(car.x, car.y, car.width, car.height);
+        
+        ctx.fillStyle = '#a6dcef'; // Canopy glass hue
+        ctx.fillRect(car.x + 5, car.y + 20, car.width - 10, 20);
+        
+        ctx.fillStyle = '#111'; // Symmetrical wheels
+        ctx.fillRect(car.x - 4, car.y + 8, 4, 14);  
+        ctx.fillRect(car.x + car.width, car.y + 8, 4, 14);  
+        ctx.fillRect(car.x - 4, car.y + 48, 4, 14); 
+        ctx.fillRect(car.x + car.width, car.y + 48, 4, 14); 
+
+        // Brake lights glowing bright red when applying brakes
+        if (keys.b && gameState === 'PLAYING') {
+            ctx.fillStyle = '#ff0000';
+            ctx.shadowColor = '#ff0000';
+            ctx.shadowBlur = 10;
+            ctx.fillRect(car.x + 2, car.y + car.height - 4, 8, 4);
+            ctx.fillRect(car.x + car.width - 10, car.y + car.height - 4, 8, 4);
+            ctx.shadowBlur = 0; // Reset canvas filter glow
+        }
+
+        // State Screen Rendering Masks
+        if (gameState === 'START') {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 28px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('HIGHWAY RACER V2', canvas.width / 2, canvas.height / 2 - 40);
+            
+            ctx.fillStyle = '#00f2fe';
+            ctx.font = '18px sans-serif';
+            ctx.fillText('Press SPACE BAR to Start', canvas.width / 2, canvas.height / 2 + 20);
+        }
+
+        if (gameState === 'GAMEOVER') {
+            ctx.fillStyle = 'rgba(139, 0, 0, 0.85)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 36px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('CRASHED!', canvas.width / 2, canvas.height / 2 - 50);
+            
+            ctx.font = '20px sans-serif';
+            ctx.fillText(`Final Score: ${score}`, canvas.width / 2, canvas.height / 2);
+
+            ctx.fillStyle = '#efea71';
+            ctx.font = '16px sans-serif';
+            ctx.fillText('Press "R" key to Restart', canvas.width / 2, canvas.height / 2 + 50);
+        }
+
+        // Live Dashboard HUD Overlay
+        if (gameState === 'PLAYING') {
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 16px sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`Score: ${score}`, 20, 35);
+            
+            // Map speed scaling percentage bar
+            const speedKMH = Math.floor(car.currentSpeed * 15);
+            ctx.fillText(`Speed: ${speedKMH} km/h`, 20, 65);
+        }
+    }
+
+    // Initialize Game Frame Tick
+    update();
+</script>
+
+</body>
+</html>
